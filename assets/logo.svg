@@ -1,0 +1,5 @@
+<svg width="240" height="240" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Rampart logo">
+  <rect width="200" height="200" rx="28" fill="#15181f"/>
+  <path d="M28,160 L28,100 L28,80 L44,80 L44,100 L60,100 L60,80 L76,80 L76,100 L92,100 L92,80 L108,80 L108,100 L124,100 L124,80 L140,80 L140,100 L156,100 L156,80 L172,80 L172,100 L172,160 Z" fill="#e3a458"/>
+  <rect x="92" y="130" width="16" height="30" fill="#15181f"/>
+</svg>

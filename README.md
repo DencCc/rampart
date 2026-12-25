@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="120" height="120" alt="Rampart logo">
+
 # Rampart
 
 A single-binary Rust tool for hardening compiled software against reverse
