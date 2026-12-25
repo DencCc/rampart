@@ -1,0 +1,56 @@
+[package]
+name = "shield-cli"
+version = "0.1.0"
+edition = "2021"
+description = "AI-dirençli kod koruma, şifreleme ve tersine mühendislik önleme aracı (CLI + MCP Server)"
+authors = ["shield-cli contributors"]
+license = "MIT"
+
+[[bin]]
+name = "shield-cli"
+path = "src/main.rs"
+
+[dependencies]
+# Async çalışma zamanı: stdio okuma/yazma ve ileride dış derleyici süreçlerini
+# (OLLVM, Nuitka, Bytenode vb.) paralel yönetmek için.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "process", "fs", "sync"] }
+
+# CLI argüman ayrıştırma: build / mcp / init-skill alt komutları.
+clap = { version = "4", features = ["derive"] }
+
+# JSON-RPC (MCP) mesajlarının serileştirilmesi.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Hata yönetimi.
+anyhow = "1"
+
+# stderr'e yapılandırılmış log (stdout sadece JSON-RPC mesajları için ayrılmıştır;
+# MCP stdio taşımasında stdout'a log basmak protokolü bozar).
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Statik tarama (Adım 2): dizin gezinme, regex eşleştirme, regex ön-derleme.
+walkdir = "2"
+regex = "1"
+once_cell = "1"
+
+# Binary denetimi (Adım 2): ELF/PE/Mach-O sembol tablosu ayrıştırma.
+goblin = "0.8"
+
+# build_hardened orkestratörü (Adım 3): dış araçların (cargo/nuitka/npx/dotnet/strip...)
+# PATH üzerinde olup olmadığını taşınabilir şekilde kontrol eder.
+which = "6"
+
+# inject_protection_markers (Adım 4): Rust kaynağını AST düzeyinde ayrıştırıp
+# değiştirmek için (metin/regex ile kaynak kodu bozma riskini almamak için).
+syn = { version = "2", features = ["full", "extra-traits", "visit-mut"] }
+quote = "1"
+proc-macro2 = "1"
+prettyplease = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+panic = "abort"
