@@ -1,13 +1,13 @@
 [package]
-name = "shield-cli"
+name = "rampart"
 version = "0.1.0"
 edition = "2021"
-description = "AI-dirençli kod koruma, şifreleme ve tersine mühendislik önleme aracı (CLI + MCP Server)"
-authors = ["shield-cli contributors"]
+description = "Hardens compiled software against reverse engineering and credential leaks (CLI + MCP server)"
+authors = ["rampart contributors"]
 license = "MIT"
 
 [[bin]]
-name = "shield-cli"
+name = "rampart"
 path = "src/main.rs"
 
 [dependencies]

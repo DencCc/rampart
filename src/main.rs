@@ -1,4 +1,4 @@
-//! shield-cli — AI-dirençli kod koruma, şifreleme ve tersine mühendislik
+//! rampart — AI-dirençli kod koruma, şifreleme ve tersine mühendislik
 //! önleme aracı. Tek binary; hem doğrudan CLI hem de MCP (stdio) sunucusu
 //! olarak çalışır.
 //!

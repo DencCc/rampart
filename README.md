@@ -1,205 +1,151 @@
-# shield-cli
+# Rampart
 
-AI ajanlarının (Claude Code, Codex CLI, Cursor) proje geliştirirken/derlerken
-çağırabileceği, tek binary olarak çalışan çok katmanlı **kod koruma, şifreleme
-ve AI-dirençli tersine mühendislik önleme** aracı.
+A single-binary Rust tool for hardening compiled software against reverse
+engineering, credential leaks, and casual tampering. It runs two ways: as a
+CLI (`rampart build`) and as an MCP server (`rampart mcp`) that an AI coding
+agent can call directly while it builds a project.
 
-> **Durum:** Adım 1-4 tamamlandı (ilk uygulanabilir sürüm).
-> - `analyze_attack_surface` ve `audit_binary` gerçek tarama/denetim mantığıyla çalışır
->   (bkz. `src/analysis/`): dosya gezinme + regex tabanlı sır/lisans/kripto tespiti,
->   Shannon entropi (genel + blok bazlı), ASCII/UTF-16LE string çıkarımı,
->   ELF/PE/Mach-O sembol tablosu analizi (`goblin`).
-> - `build_hardened` (bkz. `src/pipeline/`) dili algılar (Rust/C-C++/Python/
->   JS-TS/.NET/Unity) ve o dil için **gerçekten mevcut olan** araçları
->   (`cargo`, `cmake`, `nuitka`, `npx`, `dotnet`, `strip`) çalıştırır; eksik
->   araçları "atlandı + kurulum ipucu" olarak raporlar, sahte başarı üretmez.
-> - `inject_protection_markers` (bkz. `src/markers/`) yalnızca `.rs` dosyaları
->   için `syn`/`prettyplease` ile AST düzeyinde çalışır: işaretli fonksiyonların
->   başına `shield_runtime::checkpoint();` ekler ve yanına, sabit bir "anahtar
->   tohumu"ndan anahtar türeten, XOR tabanlı bir string şifreleme modülü
->   (`shield_runtime.rs`) üretir. **Bilinçli olarak YOK:** debugger/ptrace
->   tespiti, "ihlalde kendiliğinden bir şeyi durdurma" — bkz. "Tasarım kararı".
->   Diğer diller için dosya değiştirilmez, elle eklenecek satır önerilir.
-> - `init-skill` gerçek `SKILL.md` + `.mcp.json` üretir (çalışan binary'nin
->   tam yolunu otomatik bulur).
+## What it does
 
-## Çalışma modları
+Four MCP tools, each backed by real logic, not stubs:
 
-```
-shield-cli build --target <path> --level <1-3>   # Doğrudan CLI kullanımı
-shield-cli mcp                                    # stdio üzerinden MCP sunucusu
-shield-cli init-skill [--path <dir>]              # SKILL.md / .mcp.json üretimi
-```
-
-## MCP araçları (`shield-cli mcp`)
-
-| Araç | Amaç |
+| Tool | What it actually does |
 |---|---|
-| `analyze_attack_surface` | Gömülü anahtar/lisans/kripto bloklarını tarar, JSON rapor döner |
-| `inject_protection_markers` | (Yalnızca `.rs`) İşaretli fonksiyonlara bütünlük-kontrolü çağrısı + anahtar-türetmeli string şifreleme modülü ekler |
-| `build_hardened` | Dili algılar, mevcut araçlarla (cargo/cmake/nuitka/npx/dotnet/strip) derler |
-| `audit_binary` | Çıktıyı strings/sembol/entropi analiziyle denetler |
+| `analyze_attack_surface` | Walks a source tree and flags hardcoded API keys, license checks, crypto key material, and other sensitive patterns, using regexes plus Shannon entropy on the matched value. |
+| `inject_protection_markers` | For Rust files: parses the file with `syn`, inserts a `shield_runtime::checkpoint()` call at the top of each named function, and generates a `shield_runtime.rs` module with XOR string encryption keyed off a static byte array. For other languages: returns a code snippet to add by hand; it does not touch the file. |
+| `build_hardened` | Detects the project's language and runs the matching real toolchain (`cargo`, `cmake`, `nuitka`, `javascript-obfuscator`, `dotnet`, `strip`). Reports which steps actually ran, succeeded, or were skipped for a missing tool — it never reports success it didn't verify. |
+| `audit_binary` | Reads the built artifact and reports overall and block-level entropy, extracted ASCII/UTF-16LE strings matched against known secret patterns (AWS, Stripe, Slack, Bearer, PEM headers) and a high-entropy heuristic, and the ELF/PE/Mach-O symbol table via `goblin`. |
 
-Sunucu, MCP stdio taşımasını kullanır: her mesaj tek satırlık JSON-RPC 2.0
-nesnesidir, stdin'den okunur, stdout'a yazılır. Tüm teşhis logları stderr'e
-gider — stdout yalnızca protokol mesajları için ayrılmıştır.
-
-## Derleme
+## Modes
 
 ```
-cargo build --release
+rampart build --target <path> --level <1-3>   # direct CLI use
+rampart mcp                                    # MCP server over stdio
+rampart init-skill [--path <dir>]              # writes SKILL.md + .mcp.json
 ```
 
-Rust toolchain gerektirir. `x86_64-pc-windows-msvc` hedefi Visual Studio
-Build Tools (C++ bileşeni) ister; onsuz bu makinede olduğu gibi
-`stable-x86_64-pc-windows-gnu` + MinGW-w64 (`gcc`) ile de sorunsuz derlenir:
+The MCP server speaks newline-delimited JSON-RPC 2.0 on stdin/stdout; all
+logging goes to stderr, so stdout carries only protocol messages.
+
+## Language support
+
+| Language | `build_hardened` status |
+|---|---|
+| Rust | Full: `cargo build --release` + `strip`. Verified end to end. |
+| Python | Full: compiles to a native executable with Nuitka (`--standalone`). Verified end to end — produced a working `.exe` from a sample script. |
+| JavaScript / TypeScript | Full: obfuscates with `javascript-obfuscator` (control-flow flattening, string array, dead code injection). Prefers a locally installed binary; falls back to `npx --yes` with an explicit warning if it has to fetch the package. Verified end to end. |
+| .NET / C# | Full: `dotnet publish -c Release`. Verified end to end. |
+| C / C++ | Builds with CMake if a `CMakeLists.txt` exists, then strips. No CMake project, no build. |
+| Unity (C#) | Reports IL2CPP as unavailable; it needs the Unity Editor GUI, which this tool doesn't drive. Not tested — no Unity install on the build machine. |
+
+`analyze_attack_surface` and `audit_binary` aren't language-specific: the
+first works on any text source tree, the second on any ELF/PE/Mach-O binary.
+
+## Why `inject_protection_markers` has no anti-debug code
+
+The first design included debugger/ptrace detection and a scheme to pad an
+LLM's context with decoy branches. Both were dropped. A detection-and-react
+hook is a single branch — patch it out and it's gone, as the crack test
+below shows for the license check itself. The string-encryption layer works
+differently: sensitive strings are XOR-encrypted with a key derived
+(FNV-1a, counter-based) from a static 32-byte seed. Patch any byte of that
+seed and every string encrypted with the old key decrypts to garbage —
+there's no single branch to bypass. `checkpoint()`, the function injected
+at the top of marked functions, is a permanent no-op that returns `true`;
+it marks a function as "protected" and gives a later integration point,
+nothing more.
+
+## Security model
+
+An automated review of the first commit flagged three findings. Here's how
+each was handled:
+
+1. **`build_hardened` runs `cargo`/`cmake`/`dotnet`/`nuitka` on `target`.**
+   This is a local CLI/MCP tool, not a network service: whoever calls it
+   already has shell access to the same machine and could run those
+   commands directly. No privilege boundary is crossed. It should never run
+   against a target an untrusted third party supplied to a hosted service —
+   that's outside its design.
+2. **`npx --yes javascript-obfuscator` and Nuitka's
+   `--assume-yes-for-downloads` fetch and run code without confirmation.**
+   Fixed for the JS path: `build_js_ts` now prefers an already-installed
+   `javascript-obfuscator` binary (no network call) and only falls back to
+   `npx --yes` when that's missing, adding an explicit warning to the
+   report when it does. Left as is for Nuitka: `--assume-yes-for-downloads`
+   fetches Nuitka's own pinned, checksum-verified compiler, not an
+   arbitrary registry package — a materially different risk, and one
+   already noted under Known limitations.
+3. **`inject_protection_markers`'s file writes aren't scoped to a project
+   root.** Checked: the writes already touch only the directory holding the
+   single file the caller passed, under two fixed names
+   (`shield_runtime.rs`, `main.rs`/`lib.rs`) — there's no path beyond that.
+   Documented as a comment on `ensure_runtime_module` in
+   `src/markers/inject.rs`.
+
+## Red team findings
+
+A deliberately vulnerable sample app (a hardcoded Stripe-style API key, a
+plaintext license check, a plaintext "premium" message) was run through all
+four tools, then attacked. Three real bugs turned up and were fixed:
+
+1. `analyze_attack_surface` missed typed constant declarations —
+   `const API_KEY: &str = "sk_live_...";` broke the regex's assumption that
+   the quoted value follows `:`/`=` directly. Fixed by adding an optional
+   type-annotation group to the relevant patterns.
+2. `build_hardened` reported success from a stale binary left over in
+   `target/release` even when the current compile failed. Fixed in
+   `build_rust` and `build_c_cpp`: a failed compile step now skips the
+   strip step and returns no artifact, instead of silently reusing an old
+   one.
+3. `audit_binary` missed secrets whose value doesn't contain a keyword like
+   "secret" or "api_key" — a plaintext Stripe key sat untouched in the
+   binary and went unreported. Fixed by adding known service-key patterns
+   (AWS, Stripe, Slack, Bearer, PEM headers) and a high-entropy fallback
+   check, with pattern matches ranked ahead of the high-entropy guesses so
+   the latter can't crowd out a confirmed hit under the report's cap.
+
+Then came an actual crack attempt. The stripped release binary was
+disassembled with `objdump`; the `je` instruction gating the license
+comparison was found and flipped to an unconditional `jmp` with a one-byte
+patch. Result: any 14-character string now passes the license check, and
+`checkpoint()` — a permanent no-op by design — did nothing to stop it. This
+confirms the known limitation above rather than finding a new hole. A
+second patch, flipping one byte of the `KEY_SEED` array, left the license
+check untouched (it doesn't depend on encryption) but turned the decrypted
+"premium" message into garbage, which is exactly what the string-encryption
+design claims will happen.
+
+## Known limitations
+
+* `analyze_attack_surface` is regex-based, not AST-based: it produces false
+  positives and false negatives, and its findings need a human or agent to
+  review them.
+* `audit_binary`'s PE `likely_stripped` check relies on
+  `pe.exports.is_empty() && !debug_data`. Most EXEs have no export table
+  anyway, so this mostly reduces to "is there a CodeView debug directory" —
+  which GNU/MinGW builds with embedded DWARF data can lack even when the
+  binary still carries real symbols (observed during testing on this
+  project's own debug build).
+* `inject_protection_markers` only auto-injects into `.rs` files. For
+  C/C++, Python, JS/TS, and C#, it returns a snippet to add by hand and
+  doesn't touch the file.
+* OLLVM/Hikari, IL2CPP/ConfuserEx, and VMProtect/Themida aren't installed
+  on the build machine, so `build_hardened` never actually invokes them —
+  it reports them as unavailable rather than faking success.
+* Bytenode/QuickJS embedding and Electron ASAR encryption aren't automated.
+
+## Building from source
+
+Requires a Rust toolchain. On Windows without the MSVC linker, the GNU
+target works fine with MinGW-w64:
 
 ```
 rustup toolchain install stable-x86_64-pc-windows-gnu
 rustup default stable-x86_64-pc-windows-gnu
-cargo build --release   # debug: 71 MB (DWARF), release: ~2.8 MB (LTO+strip)
-cargo test               # 4/4 geçer (src/analysis/common.rs birim testleri)
+cargo build --release
+cargo test
 ```
 
-## Tasarım kararı: `inject_protection_markers` neden anti-debug *değil*
+## License
 
-Orijinal tasarımda "debugger/ptrace tespiti + context-flooding" gibi
-"tespit-et-ve-tepki-ver" mekanizmaları da vardı; bilinçli olarak dışarıda
-bıraktım. Gerekçe: bu tür mekanizmalar hem kolayca atlanabilir (tek bir dal,
-patch'lenince biter) hem de "tespitten kaçınma" ile aynı teknik aileye
-girdiğinden amaç dışı kullanımla karıştırılmaya en açık kısım. Onun yerine
-veri-bütünlüğü tabanlı bir yaklaşım var: hassas string'ler, kod içermeyen
-sabit bir bayt dizisinden türetilen bir anahtarla şifrelenir. Binary'de o
-bayt dizisi patch'lenirse türetilen anahtar değişir ve şifreli veri
-kendiliğinden bozuk çözülür — kontrol edilip atlanabilecek bir dal yoktur.
-Daha az "akıllı" ama daha sağlam ve daha açık şekilde savunma amaçlı.
-
-## Sonraki adımlar (bu ilk sürümün ötesinde)
-
-* OLLVM/Hikari, IL2CPP/ConfuserEx, VMProtect/Themida gibi ağır/lisanslı
-  araçlar bu makinede kurulu değil — `build_hardened` bunları gerçek anlamda
-  *çalıştırmaz*, yalnızca mevcut olduklarında devreye sokar.
-* Bytenode/QuickJS gömme ve Electron ASAR şifreleme otomatik değil.
-* `inject_protection_markers`'ın diğer diller (C/C++, Python, JS/TS, C#)
-  için gerçek AST tabanlı sürümü yok; yalnızca elle ekleme önerisi döner.
-
-## Doğrulama durumu
-
-`cargo build`, `cargo build --release` ve `cargo test` bu makinede
-(GNU toolchain ile) çalıştırıldı: derleme temiz, 6/6 birim testi geçiyor.
-MCP sunucusu `shield-cli mcp` olarak başlatılıp elle `initialize`,
-`tools/list` ve `tools/call` (dört aracın hepsi için) JSON-RPC istekleri
-gönderilerek uçtan uca test edildi:
-- `analyze_attack_surface` kendi kaynak ağacında gerçek bir eşleşme buldu.
-- `audit_binary` kendi derlenmiş binary'sini tarayıp tutarlı bir `warn` raporu üretti.
-- `inject_protection_markers` bir örnek dosyaya enjeksiyon yaptı; üretilen
-  `shield_runtime.rs` ayrı bir mini-crate'e kopyalanıp **gerçekten derlenip
-  çalıştırıldı** (beklenen çıktıyı verdi).
-
-**`build_hardened` dört dilde gerçek araçlarla uçtan uca test edildi** (Node.js,
-Python+Nuitka, .NET SDK bu makineye ayrıca kuruldu):
-- **Rust:** kendi projesini `cargo build --release` + `strip` ile derledi.
-- **Python:** örnek `.py`'yi Nuitka ile gerçek native `.exe`'ye derledi
-  (`.pyc` bırakmadan); çıktı çalıştırıldı, doğru sonuç verdi.
-- **JavaScript:** örnek dosyayı `javascript-obfuscator` ile control-flow
-  flattening + string-array + dead-code-injection uygulayarak kararttı;
-  karartılmış dosya Node ile çalıştırıldı, doğru sonuç verdi.
-- **.NET:** örnek konsol projesini `dotnet publish -c Release` ile derledi,
-  üretilen `.exe` çalıştırıldı, doğru sonuç verdi.
-- **Unity/IL2CPP ve VMProtect/Themida test edilmedi** (Unity Editor kurulumu
-  GUI/lisans gerektirir, VMProtect/Themida ücretli — bu makinede yok).
-
-## Güvenlik modeli (otomatik incelemeye yanıt)
-
-Commit sonrası otomatik güvenlik taraması üç bulgu işaretledi; aşağıda her
-biri ele alınıyor:
-
-1. **"`build_hardened`, `target` üzerinde `cargo`/`cmake`/`dotnet`/`nuitka`
-   çalıştırıyor — rastgele kod çalıştırma riski."** shield-cli bir **yerel
-   CLI/stdio-MCP aracıdır**, uzaktan erişilebilir bir servis değil: onu
-   çağıran taraf (kullanıcı veya onun AI ajanı) zaten `target` dizininde
-   dosya okuma/yazma ve shell erişimine sahiptir — isterse `cargo build`'i
-   doğrudan kendisi de çalıştırabilir. Burada aşılan bir yetki sınırı yoktur;
-   `build_hardened` sadece zaten mevcut olan bir yeteneği otomatikleştirir.
-   Bu araç **asla** üçüncü bir tarafın yükleyip çalıştırdığı, kendi
-   seçmediği bir `target` üzerinde (ör. bir web servisinin arka ucunda)
-   kullanılmamalıdır — bu kullanım amacı dışıdır ve dokümante edilmiştir.
-2. **"`npx --yes javascript-obfuscator` ve Nuitka'nın `--assume-yes-for-downloads`'ı
-   onaysız ağ indirme+çalıştırma riski taşıyor."** Gerçek ve düzeltildi:
-   `build_js_ts` artık önce yerelde kurulu `javascript-obfuscator`
-   binary'sini (ağ erişimi yok) tercih ediyor; yalnızca o yoksa `npx --yes`'e
-   düşüyor ve bu durumda **`warnings` listesine açıkça** "npm registry'den
-   anlık indirilip çalıştırılacak" uyarısı ekliyor (bkz. `build_js_ts`).
-   Nuitka'nın `--assume-yes-for-downloads`'ı farklı bir kategori: npm
-   registry'sinden rastgele bir paket değil, Nuitka'nın kendi resmi,
-   checksum doğrulamalı derleyici indirmesidir — kabul edilen bir risk
-   olarak bırakıldı, ama bu da README'de (Hatalar bölümü) zaten belirtilmişti.
-3. **"`inject_protection_markers`'ın dosya yazmaları doğrulanmamış/kapsam
-   dışına taşabilir."** İncelendi: yazma kapsamı zaten dar — yalnızca
-   çağıranın verdiği TEK dosyanın bulunduğu dizinde, sabit iki dosya adına
-   (`shield_runtime.rs`, `main.rs`/`lib.rs`) dokunuluyor; `target`'ın
-   ötesine giden bir genişleme yok. Bu artık `src/markers/inject.rs`'te
-   `ensure_runtime_module`'ün üstüne açık bir yorum olarak da belgelendi.
-
-## Bilinen sınırlamalar
-
-* `analyze_attack_surface` AST değil, regex tabanlı bir heuristiktir: yanlış
-  pozitif/negatif üretebilir, bulgular AI ajanı tarafından gözden geçirilmelidir.
-* `audit_binary`'nin PE tarafındaki `likely_stripped` heuristiği
-  `pe.exports.is_empty() && !debug_data` kuralına dayanır. Normal EXE'lerde
-  export tablosu zaten boş olduğundan bu pratikte "CodeView debug dizini var
-  mı" sorusuna indirgenir — MinGW/GNU ile DWARF gömülü derlemelerde bu dizin
-  boş olabilir, bu yüzden gerçekten sembol içeren bir binary bile
-  "stripped" görünebilir (test sırasında gözlemlendi). `suspicious_strings`
-  ve entropi uyarıları bu durumda da doğru çalışır; yalnızca sembol-tablosu
-  uyarısı bu kenar durumda eksik kalabilir.
-* **`inject_protection_markers`'ın `checkpoint()`'i gerçek bir anti-tamper
-  kapısı değildir, tasarım gereği.** Kırmızı takım testinde (aşağıya bakın)
-  derlenmiş binary'de lisans karşılaştırmasının `je` dalı bulunup `jmp`'e
-  çevrilerek lisans kontrolü tamamen atlatıldı. Bu, dokümante edilmiş bir
-  sınırlamanın teyididir, yeni bir açık değil: `checkpoint()` kasıtlı olarak
-  her zaman `true` döner ve hiçbir kontrol akışı kararını etkilemez (bkz.
-  "Tasarım kararı"). Gerçek koruma yalnızca **şifrelenmiş veriye** uygulanır
-  (`shield_runtime::encrypt`/`decrypt`), kontrol akışına değil — bu yüzden
-  "lisans kontrolünü koru" isteyen bir kullanıcı, kontrolün SONUCUNU değil,
-  kontrolün geçmesiyle açığa çıkan VERİYİ (ör. premium içerik) şifrelemelidir.
-  Bu ayrım AI ajanına ve kullanıcıya açıkça anlatılmalı.
-
-## Kırmızı takım testi (shield-cli'nin kendi kendini sınaması)
-
-`C:\Users\cemal\shield-cli-redteam\sample_app` içinde bilerek savunmasız
-bırakılmış bir örnek Rust uygulaması (düz metin API anahtarı, düz metin
-lisans kontrolü, düz metin "premium" mesajı) üzerinde shield-cli'nin dört
-aracı da uçtan uca denendi ve ardından sonucu kırmaya çalışıldı. Bulunan ve
-düzeltilen üç gerçek hata:
-
-1. **`analyze_attack_surface` tipli sabit tanımlarını kaçırıyordu.**
-   `const API_KEY: &str = "sk_live_...";` gibi Rust/TS/Python'un tip
-   belirteçli söz dizimi (`isim: Tip = değer`), regex'in beklediği
-   `isim = değer` kalıbını bozuyordu. `RE_GENERIC_SECRET_ASSIGN`,
-   `RE_HEX_KEY_ASSIGN`, `RE_IV_ASSIGN`'a isteğe bağlı bir tip-belirteci grubu
-   eklenerek düzeltildi (bkz. `src/analysis/attack_surface.rs`).
-2. **`build_hardened`, derleme BAŞARISIZ olduğunda bile `target/release`
-   altında önceki bir derlemeden kalan eski binary'yi bulup `strip`
-   uygulayıp "başarılı çıktı" gibi döndürüyordu** (`build_rust` ve
-   `build_c_cpp`). Artık derleme adımının gerçek başarı/başarısızlık durumu
-   kontrol ediliyor; başarısızsa `output_artifact` döndürülmüyor ve adım
-   açıkça "atlandı, eski olabilir" notuyla işaretleniyor.
-3. **`audit_binary`, değerin kendisi tanıdık bir servis-anahtarı biçiminde
-   olsa bile metninde "secret"/"api_key" gibi bir anahtar kelime geçmeyen
-   sırları kaçırıyordu** — şifrelenmemiş bir Stripe tarzı anahtar
-   (`sk_live_...`) binary'de düz metin kaldığı hâlde raporlanmadı. Bilinen
-   servis-anahtarı biçimleri (AWS, Stripe, Slack, Bearer, PEM başlığı) ve
-   genel bir "yüksek entropili, boşluksuz, uzun" sezgisi eklenerek
-   düzeltildi (`src/analysis/binary_audit.rs`).
-
-**Gerçek kırma denemesi (disassemble + binary patch, `objdump` ile):**
-derlenmiş, stripped `sample_app.exe`'de lisans karşılaştırmasının derlendiği
-`je` dalı bulunup 1 baytlık fark ile koşulsuz `jmp`'e çevrildi; sonuç: **14
-karakterlik herhangi bir yanlış anahtarla lisans kontrolü tamamen atlatıldı**
-ve şifre çözülmüş premium mesaj göründü — yukarıdaki bilinen sınırlamanın
-pratikte de geçerli olduğunu doğruladı. Ardından `KEY_SEED` dizisinin tek bir
-baytı XOR'landı: bu kez lisans kontrolü (şifrelemeye bağlı olmadığı için)
-etkilenmedi ama **şifrelenmiş premium mesaj çöp baytlara dönüştü** —
-tasarımın iddia ettiği "veriye patch = veri kendiliğinden bozulur" davranışı
-pratikte de doğrulandı.
+MIT — see [LICENSE](LICENSE).

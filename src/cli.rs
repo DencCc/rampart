@@ -1,16 +1,16 @@
 //! CLI argüman şeması.
 //!
-//! shield-cli üç modda çalışır:
-//!   1. `shield-cli build --target <path> --level <1-3>`  -> Doğrudan CLI kullanımı
-//!   2. `shield-cli mcp`                                   -> stdio üzerinden MCP sunucusu
-//!   3. `shield-cli init-skill`                             -> SKILL.md / .mcp.json üretimi
+//! rampart üç modda çalışır:
+//!   1. `rampart build --target <path> --level <1-3>`  -> Doğrudan CLI kullanımı
+//!   2. `rampart mcp`                                   -> stdio üzerinden MCP sunucusu
+//!   3. `rampart init-skill`                             -> SKILL.md / .mcp.json üretimi
 
 use clap::{Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "shield-cli",
+    name = "rampart",
     version,
     about = "AI-dirençli kod koruma, şifreleme ve tersine mühendislik önleme aracı",
     long_about = None

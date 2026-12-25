@@ -6,11 +6,11 @@ use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
 const SKILL_MD: &str = r#"---
-name: shield-cli
-description: Proje derlenmeden önce saldırı yüzeyini taramak (gömülü anahtar/lisans/kripto tespiti), üretilen binary'yi strings/sembol/entropi ile denetlemek veya projeyi koruma katmanlarıyla (strip, dil-özgü sertleştirme) derlemek istendiğinde kullan. "kod koruma", "binary denetimi", "saldırı yüzeyi", "gömülü anahtar var mı", "shield-cli" gibi isteklerde devreye gir.
+name: rampart
+description: Proje derlenmeden önce saldırı yüzeyini taramak (gömülü anahtar/lisans/kripto tespiti), üretilen binary'yi strings/sembol/entropi ile denetlemek veya projeyi koruma katmanlarıyla (strip, dil-özgü sertleştirme) derlemek istendiğinde kullan. "kod koruma", "binary denetimi", "saldırı yüzeyi", "gömülü anahtar var mı", "rampart" gibi isteklerde devreye gir.
 ---
 
-# shield-cli
+# rampart
 
 Tek binary olarak çalışan, AI ajanlarının stdio üzerinden MCP ile çağırabileceği
 kod koruma / statik analiz / binary denetim aracı.
@@ -26,7 +26,7 @@ kod koruma / statik analiz / binary denetim aracı.
 
 ## Nasıl çağrılır
 
-Bu proje bir MCP sunucusu sağlar: `shield-cli mcp` (stdio taşıması). Dört araç
+Bu proje bir MCP sunucusu sağlar: `rampart mcp` (stdio taşıması). Dört araç
 tanıtır:
 
 | Araç | Girdi | Ne yapar |
@@ -39,7 +39,7 @@ tanıtır:
 Doğrudan CLI'dan da kullanılabilir:
 
 ```
-shield-cli build --target <path> --level <1-3>
+rampart build --target <path> --level <1-3>
 ```
 
 ## Önerilen akış
@@ -65,19 +65,19 @@ shield-cli build --target <path> --level <1-3>
 
 /// `.mcp.json`'da sunucu komutunun nasıl çözüleceği: çalışan binary'nin tam
 /// yolu biliniyorsa onu kullan (en güvenilir), bilinmiyorsa PATH üzerinden
-/// `shield-cli` adını varsay.
+/// `rampart` adını varsay.
 fn mcp_server_command() -> String {
     std::env::current_exe()
         .ok()
         .and_then(|p| p.to_str().map(str::to_string))
-        .unwrap_or_else(|| "shield-cli".to_string())
+        .unwrap_or_else(|| "rampart".to_string())
 }
 
 fn mcp_json() -> Result<String> {
     let command = mcp_server_command();
     let value = serde_json::json!({
         "mcpServers": {
-            "shield-cli": {
+            "rampart": {
                 "command": command,
                 "args": ["mcp"]
             }
@@ -112,7 +112,7 @@ mod tests {
     fn mcp_json_is_valid_json_with_expected_shape() {
         let text = mcp_json().unwrap();
         let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert!(value["mcpServers"]["shield-cli"]["args"]
+        assert!(value["mcpServers"]["rampart"]["args"]
             .as_array()
             .unwrap()
             .contains(&serde_json::Value::String("mcp".to_string())));
@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn write_skill_files_creates_both_files() {
-        let dir = std::env::temp_dir().join(format!("shield-cli-skill-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rampart-skill-test-{}", std::process::id()));
         let (skill_path, mcp_path) = write_skill_files(&dir).unwrap();
         assert!(skill_path.exists());
         assert!(mcp_path.exists());

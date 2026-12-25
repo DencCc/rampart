@@ -7,11 +7,11 @@ use crate::mcp::tools;
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-const SERVER_NAME: &str = "shield-cli";
+const SERVER_NAME: &str = "rampart";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub async fn run() -> anyhow::Result<()> {
-    tracing::info!("shield-cli MCP sunucusu stdio üzerinde başlatılıyor");
+    tracing::info!("rampart MCP sunucusu stdio üzerinde başlatılıyor");
 
     let stdin = tokio::io::stdin();
     let mut stdout = tokio::io::stdout();
@@ -43,7 +43,7 @@ pub async fn run() -> anyhow::Result<()> {
         }
     }
 
-    tracing::info!("stdin kapandı, shield-cli MCP sunucusu kapanıyor");
+    tracing::info!("stdin kapandı, rampart MCP sunucusu kapanıyor");
     Ok(())
 }
 

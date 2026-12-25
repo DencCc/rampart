@@ -11,7 +11,7 @@
 
 pub const RUNTIME_MODULE_FILENAME: &str = "shield_runtime.rs";
 
-pub const RUNTIME_MODULE_SOURCE: &str = r#"//! shield-cli `inject_protection_markers` tarafından üretildi.
+pub const RUNTIME_MODULE_SOURCE: &str = r#"//! rampart `inject_protection_markers` tarafından üretildi.
 //! Bu dosyayı elle düzenleyebilirsiniz; yeniden üretim üzerine yazar.
 //!
 //! Sağladığı şey: sabit bir "anahtar tohumu" baytından türetilen bir anahtar

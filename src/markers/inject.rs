@@ -165,7 +165,7 @@ pub fn manual_placement_hint(target: &Path, functions: &[String]) -> InjectionRe
         "py" => "shield_guard.checkpoint()  # fonksiyon gövdesinin ilk satırı",
         "js" | "ts" | "jsx" | "tsx" => "shieldGuard.checkpoint(); // fonksiyon gövdesinin ilk satırı",
         "cs" => "ShieldGuard.Checkpoint(); // fonksiyon gövdesinin ilk satırı",
-        _ => "// shield-cli: bu dil için otomatik enjeksiyon desteklenmiyor",
+        _ => "// rampart: bu dil için otomatik enjeksiyon desteklenmiyor",
     };
 
     let functions = functions
