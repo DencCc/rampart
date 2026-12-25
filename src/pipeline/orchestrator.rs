@@ -331,9 +331,6 @@ fn find_js_entry(target: &Path) -> Option<PathBuf> {
 }
 
 fn build_js_ts(target: &Path, steps: &mut Vec<StepResult>, warnings: &mut Vec<String>) -> Option<String> {
-    let npx_program = if tool_available("npx.cmd") { "npx.cmd" } else { "npx" };
-    let npx_ok = tool_available("npx.cmd") || tool_available("npx");
-
     let Some(entry) = find_js_entry(target) else {
         steps.push(StepResult::note(
             "javascript-obfuscator",
@@ -343,14 +340,34 @@ fn build_js_ts(target: &Path, steps: &mut Vec<StepResult>, warnings: &mut Vec<St
         return None;
     };
 
-    if !npx_ok {
+    // Önce zaten kurulu olan `javascript-obfuscator` binary'sini doğrudan
+    // kullan (ağ erişimi yok, tedarik zinciri riski yok). Yalnızca o yoksa,
+    // `npx --yes` ile npm registry'sinden anlık indirip çalıştırmaya düşer
+    // — bu durumu `warnings`'e açıkça yazıyoruz, çünkü bu üçüncü taraf bir
+    // paketi onay almadan indirip çalıştırmak demektir (red-team/güvenlik
+    // incelemesinde işaretlenen "fetch-and-execute" riski).
+    let direct_available = tool_available("javascript-obfuscator");
+    let npx_program = if tool_available("npx.cmd") { Some("npx.cmd") } else if tool_available("npx") { Some("npx") } else { None };
+
+    let (program, uses_npx) = if direct_available {
+        ("javascript-obfuscator", false)
+    } else if let Some(npx) = npx_program {
+        warnings.push(
+            "javascript-obfuscator yerelde kurulu değil; `npx --yes` ile npm \
+             registry'sinden ANLIK İNDİRİLİP ÇALIŞTIRILACAK. Tedarik zinciri \
+             riskini kabul etmiyorsanız önce `npm install -g javascript-obfuscator` \
+             ile kendiniz kurup tekrar deneyin."
+                .to_string(),
+        );
+        (npx, true)
+    } else {
         steps.push(StepResult::missing(
             "javascript-obfuscator",
             "npx",
             "Node.js (npm ile birlikte gelir) kurulumu gerekir: https://nodejs.org",
         ));
         return None;
-    }
+    };
 
     let entry_str = entry.to_str().unwrap_or_default().to_string();
     let out_name = format!(
@@ -358,24 +375,29 @@ fn build_js_ts(target: &Path, steps: &mut Vec<StepResult>, warnings: &mut Vec<St
         entry.file_stem().and_then(|s| s.to_str()).unwrap_or("out")
     );
 
+    let mut args: Vec<&str> = Vec::new();
+    if uses_npx {
+        args.push("--yes");
+        args.push("javascript-obfuscator");
+    }
+    args.extend_from_slice(&[
+        &entry_str,
+        "--output",
+        &out_name,
+        "--control-flow-flattening",
+        "true",
+        "--string-array",
+        "true",
+        "--dead-code-injection",
+        "true",
+    ]);
+
     let step = run_step(
         "javascript-obfuscator (control-flow flattening + dead code + string array)",
         "javascript-obfuscator",
         target,
-        npx_program,
-        &[
-            "--yes",
-            "javascript-obfuscator",
-            &entry_str,
-            "--output",
-            &out_name,
-            "--control-flow-flattening",
-            "true",
-            "--string-array",
-            "true",
-            "--dead-code-injection",
-            "true",
-        ],
+        program,
+        &args,
     );
     let success = step.success;
     steps.push(step);

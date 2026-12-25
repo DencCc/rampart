@@ -109,6 +109,38 @@ Python+Nuitka, .NET SDK bu makineye ayrıca kuruldu):
 - **Unity/IL2CPP ve VMProtect/Themida test edilmedi** (Unity Editor kurulumu
   GUI/lisans gerektirir, VMProtect/Themida ücretli — bu makinede yok).
 
+## Güvenlik modeli (otomatik incelemeye yanıt)
+
+Commit sonrası otomatik güvenlik taraması üç bulgu işaretledi; aşağıda her
+biri ele alınıyor:
+
+1. **"`build_hardened`, `target` üzerinde `cargo`/`cmake`/`dotnet`/`nuitka`
+   çalıştırıyor — rastgele kod çalıştırma riski."** shield-cli bir **yerel
+   CLI/stdio-MCP aracıdır**, uzaktan erişilebilir bir servis değil: onu
+   çağıran taraf (kullanıcı veya onun AI ajanı) zaten `target` dizininde
+   dosya okuma/yazma ve shell erişimine sahiptir — isterse `cargo build`'i
+   doğrudan kendisi de çalıştırabilir. Burada aşılan bir yetki sınırı yoktur;
+   `build_hardened` sadece zaten mevcut olan bir yeteneği otomatikleştirir.
+   Bu araç **asla** üçüncü bir tarafın yükleyip çalıştırdığı, kendi
+   seçmediği bir `target` üzerinde (ör. bir web servisinin arka ucunda)
+   kullanılmamalıdır — bu kullanım amacı dışıdır ve dokümante edilmiştir.
+2. **"`npx --yes javascript-obfuscator` ve Nuitka'nın `--assume-yes-for-downloads`'ı
+   onaysız ağ indirme+çalıştırma riski taşıyor."** Gerçek ve düzeltildi:
+   `build_js_ts` artık önce yerelde kurulu `javascript-obfuscator`
+   binary'sini (ağ erişimi yok) tercih ediyor; yalnızca o yoksa `npx --yes`'e
+   düşüyor ve bu durumda **`warnings` listesine açıkça** "npm registry'den
+   anlık indirilip çalıştırılacak" uyarısı ekliyor (bkz. `build_js_ts`).
+   Nuitka'nın `--assume-yes-for-downloads`'ı farklı bir kategori: npm
+   registry'sinden rastgele bir paket değil, Nuitka'nın kendi resmi,
+   checksum doğrulamalı derleyici indirmesidir — kabul edilen bir risk
+   olarak bırakıldı, ama bu da README'de (Hatalar bölümü) zaten belirtilmişti.
+3. **"`inject_protection_markers`'ın dosya yazmaları doğrulanmamış/kapsam
+   dışına taşabilir."** İncelendi: yazma kapsamı zaten dar — yalnızca
+   çağıranın verdiği TEK dosyanın bulunduğu dizinde, sabit iki dosya adına
+   (`shield_runtime.rs`, `main.rs`/`lib.rs`) dokunuluyor; `target`'ın
+   ötesine giden bir genişleme yok. Bu artık `src/markers/inject.rs`'te
+   `ensure_runtime_module`'ün üstüne açık bir yorum olarak da belgelendi.
+
 ## Bilinen sınırlamalar
 
 * `analyze_attack_surface` AST değil, regex tabanlı bir heuristiktir: yanlış

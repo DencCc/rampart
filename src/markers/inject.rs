@@ -92,6 +92,10 @@ impl<'a> VisitMut for Injector<'a> {
 /// yoksa yazar; crate kökündeki `main.rs`/`lib.rs`'e `mod shield_runtime;`
 /// bildirimini (yoksa) ekler. Her ikisi de en iyi çaba (best-effort) —
 /// bulunamazsa sessizce atlanır, enjeksiyonun kendisi yine de raporlanır.
+/// Yazma kapsamı kasıtlı olarak dardır: yalnızca `file`'ın (çağıranın
+/// doğrudan verdiği tek dosya yolunun) BULUNDUĞU DİZİN içinde, sabit iki
+/// dosya adına (`shield_runtime.rs`, `main.rs`/`lib.rs`) dokunur — `target`'ın
+/// kendisinin ötesine giden, keşfedilmiş/genişletilmiş bir yazma yoktur.
 fn ensure_runtime_module(file: &Path) -> Option<String> {
     let dir = file.parent()?;
     let runtime_path = dir.join(RUNTIME_MODULE_FILENAME);
